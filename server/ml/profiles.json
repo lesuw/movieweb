@@ -1,0 +1,66 @@
+{
+  "приключенческое": [
+    "great fun thrill",
+    "great calm thrill",
+    "usual fun thrill",
+    "great fun think",
+    "great calm laugh",
+    "usual calm thrill"
+  ],
+  "трогательное": [
+    "tired sad feel",
+    "hard sad feel",
+    "usual sad feel",
+    "tired calm feel",
+    "usual calm feel",
+    "tired sad think"
+  ],
+  "весёлое": [
+    "tired fun laugh",
+    "hard sad laugh",
+    "usual fun laugh",
+    "great fun laugh",
+    "tired calm laugh",
+    "hard tense laugh"
+  ],
+  "задумчивое": [
+    "usual calm think",
+    "hard calm think",
+    "tired calm think",
+    "usual sad think",
+    "great calm think",
+    "hard sad think"
+  ],
+  "вдохновляющее": [
+    "great sad feel",
+    "hard fun feel",
+    "great fun feel",
+    "hard tense feel",
+    "hard calm feel",
+    "usual fun feel"
+  ],
+  "загадочное": [
+    "usual mysterious think",
+    "hard mysterious think",
+    "great mysterious think",
+    "tired mysterious think",
+    "usual mysterious feel",
+    "tired mysterious feel"
+  ],
+  "напряжённое": [
+    "hard tense thrill",
+    "usual tense thrill",
+    "usual tense think",
+    "hard tense think",
+    "great tense feel",
+    "usual tense feel"
+  ],
+  "ужас": [
+    "tired mysterious thrill",
+    "usual mysterious thrill",
+    "hard mysterious thrill",
+    "tired tense thrill",
+    "tired sad thrill",
+    "great mysterious thrill"
+  ]
+}

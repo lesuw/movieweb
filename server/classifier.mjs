@@ -1,0 +1,40 @@
+import * as tf from '@tensorflow/tfjs'
+import express from 'express'
+import { once } from 'node:events'
+import { pathToFileURL } from 'node:url'
+
+// Each column contains the learned log-likelihood of an observed quiz answer.
+export async function startClassifier(port = 0, host = '127.0.0.1') {
+  await tf.ready()
+  const service = express()
+  service.use(express.json({ limit: '128kb' }))
+  service.get('/health', (_, res) => res.json({ ready: true }))
+  service.post('/classify', (req, res) => {
+    const { model, answers } = req.body
+    const labels = Object.keys(model)
+    const index = tf.tidy(() => {
+      const features = labels.map((label) =>
+        ['day', 'mood', 'want'].map((key) => model[label][key][answers[key]]),
+      )
+      if (
+        !features.length ||
+        features.some((row) => row.some((v) => !Number.isFinite(v)))
+      )
+        throw Error('Invalid features')
+      return tf.tensor2d(features).sum(1).argMax().dataSync()[0]
+    })
+    res.json({ mood: labels[index] })
+  })
+  service.use((err, req, res, next) => {
+    if (res.headersSent) return next(err)
+    res.status(400).json({ error: 'Некорректный вход классификатора' })
+  })
+  const http = service.listen(port, host)
+  await once(http, 'listening')
+  return 'http://127.0.0.1:' + http.address().port
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  await startClassifier(
+    Number(process.env.ML_PORT || 5180),
+    process.env.ML_HOST || '127.0.0.1',
+  )
