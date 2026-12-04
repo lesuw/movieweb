@@ -91,7 +91,7 @@ try {
   const elapsed = Math.round(performance.now() - start)
   for (const result of parallel) {
     assert.equal(result.mood, 'ужас')
-    assert.equal(new Set(result.films.map((film) => film.id)).size, 3)
+    assert.equal(new Set(result.films.map((film) => film.id)).size, 5)
     assert.ok(result.films.every((film) => film.mood === result.mood))
   }
   const watchedId = parallel[0].films[0].id

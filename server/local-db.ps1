@@ -1,6 +1,7 @@
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-$bin = if ($env:PG_BIN) { $env:PG_BIN } else { (Get-ChildItem "$env:ProgramFiles/PostgreSQL" -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName + '/bin' }
+$bundled=Join-Path $PSScriptRoot '.local/pg/bin'
+$bin = if ($env:PG_BIN) { $env:PG_BIN } elseif (Test-Path (Join-Path $bundled 'initdb.exe')) { $bundled } else { (Get-ChildItem "$env:ProgramFiles/PostgreSQL" -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName + '/bin' }
 $local=Join-Path $PSScriptRoot '.local'
 $db=Join-Path $local 'pgdata'
 [IO.Directory]::CreateDirectory($local) | Out-Null

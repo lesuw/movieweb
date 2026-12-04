@@ -11,7 +11,7 @@ const catalog = new Zip(readFileSync(new URL('../catalog.zip', import.meta.url))
 const films = JSON.parse(catalog.readAsText('catalog.json'))
 const genreFit = learnGenres(films)
 
-test('every quiz combination returns three unique films of the selected mood', () => {
+test('every quiz combination returns five unique films of the selected mood', () => {
   const combinations = QUESTIONS.reduce(
     (rows, { id, options }) => rows.flatMap(
       answers => options.map(({ value }) => ({ ...answers, [id]: value })),
@@ -24,8 +24,8 @@ test('every quiz combination returns three unique films of the selected mood', (
   for (const answers of combinations) {
     const { mood, films: picks } = recommend(answers, films, model, 2026, { genreFit })
     reached.add(mood)
-    assert.equal(picks.length, 3)
-    assert.equal(new Set(picks.map(film => film.id)).size, 3)
+    assert.equal(picks.length, 5)
+    assert.equal(new Set(picks.map(film => film.id)).size, 5)
     assert.ok(picks.every(film => films.includes(film) && film.mood === mood))
   }
 
@@ -47,5 +47,5 @@ test('related genres fill the shortlist when only one exact match is available',
     manualMood: 'example',
     genreFit: learnGenres(pool),
   })
-  assert.deepEqual(picks.map(film => film.id), [1, 2, 3])
+  assert.deepEqual(picks.map(film => film.id), [1, 2, 3, 4])
 })

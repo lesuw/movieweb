@@ -356,7 +356,10 @@ app.use('/api', (req, res) =>
 )
 const dist = fileURLToPath(new URL('../frontend/dist/', import.meta.url))
 app.use(express.static(dist))
-app.get('/', (req, res) => res.sendFile(dist + '/index.html'))
+app.use((req, res, next) => {
+  if (req.method !== 'GET' || req.path.startsWith('/api')) return next()
+  res.sendFile(dist + '/index.html')
+})
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err)
   const status =

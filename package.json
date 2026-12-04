@@ -1,0 +1,21 @@
+{
+  "name": "movieweb",
+  "version": "1.0.0",
+  "description": "Веб-приложение подбирает фильмы из локального русскоязычного каталога. Гость может пройти тест, выбрать настроение вручную, найти фильм и открыть его карточку. После регистрации доступны личная библиотека, оценки и статистика.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lesuw/movieweb.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/lesuw/movieweb/issues"
+  },
+  "homepage": "https://github.com/lesuw/movieweb#readme"
+}

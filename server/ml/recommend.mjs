@@ -49,14 +49,14 @@ export function recommend(
       score(b) - score(a) ||
       a.id - b.id,
   )
-  if (candidates.length < 3 && preferences.genreFit) {
+  if (candidates.length < 5 && preferences.genreFit) {
     const others = films.filter((f) => f.mood !== mood)
     others.sort(
       (a, b) =>
         preferences.genreFit(mood, b) - preferences.genreFit(mood, a) ||
         score(b) - score(a),
     )
-    candidates.push(...others.slice(0, 3 - candidates.length))
+    candidates.push(...others.slice(0, 5 - candidates.length))
   }
-  return { mood, films: candidates.slice(0, 3) }
+  return { mood, films: candidates.slice(0, 5) }
 }
