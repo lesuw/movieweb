@@ -11,7 +11,7 @@ export function learnGenres(films) {
       group.total++
     }
   }
-  return (mood, film) => {
+  function score(mood, film) {
     const group = groups.get(mood)
     if (!group || !film.genres.length) return 0
     return (
@@ -23,4 +23,14 @@ export function learnGenres(films) {
       ) / film.genres.length
     )
   }
+  function profile(mood) {
+    const group = groups.get(mood)
+    if (!group) return []
+    return Array.from(group.counts, ([genre, occurrences]) => ({
+      genre,
+      occurrences,
+      weight: (occurrences + 1) / (group.total + vocabulary.size),
+    })).sort((a, b) => b.occurrences - a.occurrences || a.genre.localeCompare(b.genre, 'ru'))
+  }
+  return { score, profile }
 }

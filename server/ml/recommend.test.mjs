@@ -9,7 +9,7 @@ import { recommend } from './recommend.mjs'
 const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)))
 const catalog = new Zip(readFileSync(new URL('../catalog.zip', import.meta.url)))
 const films = JSON.parse(catalog.readAsText('catalog.json'))
-const genreFit = learnGenres(films)
+const genreFit = learnGenres(films).score
 
 test('every quiz combination returns five unique films of the selected mood', () => {
   const combinations = QUESTIONS.reduce(
@@ -45,7 +45,7 @@ test('related genres fill the shortlist when only one exact match is available',
   const pool = [unrelated, exact, ...related]
   const { films: picks } = recommend({}, pool, model, 2026, {
     manualMood: 'example',
-    genreFit: learnGenres(pool),
+    genreFit: learnGenres(pool).score,
   })
   assert.deepEqual(picks.map(film => film.id), [1, 2, 3, 4])
 })

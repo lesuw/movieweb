@@ -2,6 +2,7 @@ import * as tf from '@tensorflow/tfjs'
 import express from 'express'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
+import { log } from './log.mjs'
 
 // Each column contains the learned log-likelihood of an observed quiz answer.
 export async function startClassifier(port = 0, host = '127.0.0.1') {
@@ -12,7 +13,10 @@ export async function startClassifier(port = 0, host = '127.0.0.1') {
   service.post('/classify', (req, res) => {
     const { model, answers } = req.body
     const labels = Object.keys(model)
-    const index = tf.tidy(() => {
+    const started = performance.now()
+    const trace = req.get('x-cinemood-request-id')
+    const requestId = /^[a-f0-9-]{36}$/i.test(trace ?? '') ? trace : undefined
+    const { index, scores } = tf.tidy(() => {
       const features = labels.map((label) =>
         ['day', 'mood', 'want'].map((key) => model[label][key][answers[key]]),
       )
@@ -21,9 +25,18 @@ export async function startClassifier(port = 0, host = '127.0.0.1') {
         features.some((row) => row.some((v) => !Number.isFinite(v)))
       )
         throw Error('Invalid features')
-      return tf.tensor2d(features).sum(1).argMax().dataSync()[0]
+      const totals = tf.tensor2d(features).sum(1)
+      return { index: totals.argMax().dataSync()[0], scores: Array.from(totals.dataSync()) }
     })
-    res.json({ mood: labels[index] })
+    const mood = labels[index]
+    log('ml.classified', {
+      requestId,
+      mood,
+      features: ['day', 'mood', 'want'],
+      scores: Object.fromEntries(labels.map((label, i) => [label, Number(scores[i].toFixed(3))])),
+      durationMs: Math.round(performance.now() - started),
+    })
+    res.json({ mood })
   })
   service.use((err, req, res, next) => {
     if (res.headersSent) return next(err)

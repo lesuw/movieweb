@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
+import DatabaseSettings from './DatabaseSettings'
 
 export default function Admin({ catalog, onRefresh }) {
   const [users, setUsers] = useState([])
   const [status, setStatus] = useState(null)
+  const [checking, setChecking] = useState(false)
+  const [databaseOpen, setDatabaseOpen] = useState(false)
   const [msg, setMsg] = useState('')
   const [old, setOld] = useState('')
   const [name, setName] = useState('')
+  const [replacement, setReplacement] = useState('')
 
   async function load() {
     const [s, u] = await Promise.all([
@@ -23,6 +27,19 @@ export default function Admin({ catalog, onRefresh }) {
       .catch((e) => setMsg(e.message))
   }, [])
 
+  async function checkStatus() {
+    setChecking(true)
+    try {
+      setStatus(await api('/admin/status'))
+      setMsg('')
+    } catch (e) {
+      setStatus(null)
+      setMsg(e.message)
+    } finally {
+      setChecking(false)
+    }
+  }
+
   async function run(action) {
     try {
       await action()
@@ -32,6 +49,22 @@ export default function Admin({ catalog, onRefresh }) {
     } catch (e) {
       setMsg(e.message)
     }
+  }
+
+  function deleteGenre() {
+    const confirmation = replacement
+      ? `Заменить «${old}» на «${replacement}» в карточках и удалить «${old}»?`
+      : `Удалить жанр «${old}»?`
+    if (!window.confirm(confirmation)) return
+    run(async () => {
+      await api('/admin/genres', 'DELETE', {
+        name: old,
+        replacement: replacement || undefined,
+      })
+      setOld('')
+      setName('')
+      setReplacement('')
+    })
   }
 
   return (
@@ -54,12 +87,21 @@ export default function Admin({ catalog, onRefresh }) {
           </p>
         )}
 
+        <button className="admin-primary" type="button" onClick={checkStatus} disabled={checking}>
+          {checking ? 'Проверяем…' : 'Проверить состояние системы'}
+        </button>
+        <button className="admin-primary" type="button" onClick={() => setDatabaseOpen(true)}>
+          Настройка подключения к базе данных
+        </button>
+        {databaseOpen && <DatabaseSettings onClose={() => setDatabaseOpen(false)} />}
         {status && (
           <div className="admin-status">
-            <span>PostgreSQL · {status.database}</span>
+            <span>API {status.apiReady ? 'доступен' : '—'}</span>
+            <span>PostgreSQL · {status.database}{status.databaseReady ? ` · ${status.databaseMs} мс` : ''}</span>
             <span>Фильмов {status.films}</span>
             <span>Пользователей {status.users}</span>
-            <span>ML {status.mlReady ? 'доступна' : 'недоступна'}</span>
+            <span>ML {status.mlReady ? 'доступна' : 'недоступна'}{status.mlMs != null ? ` · ${status.mlMs} мс` : ''}</span>
+            {status.checkedAt && <span>Проверено в {new Date(status.checkedAt).toLocaleTimeString('ru-RU')}</span>}
             <span>Классов модели {status.modelClasses.length}</span>
             <span>TMDB {status.tmdb ? 'настроен' : 'без токена'}</span>
             <span>Почта {status.mail ? 'SMTP' : 'локальная'}</span>
@@ -76,6 +118,7 @@ export default function Admin({ catalog, onRefresh }) {
                 await api('/admin/genres', 'POST', { oldName: old, name })
                 setOld('')
                 setName('')
+                setReplacement('')
               })
             }}
           >
@@ -86,6 +129,7 @@ export default function Admin({ catalog, onRefresh }) {
                 onChange={(e) => {
                   setOld(e.target.value)
                   setName(e.target.value)
+                  setReplacement('')
                 }}
               >
                 <option value="">Новый жанр</option>
@@ -105,21 +149,20 @@ export default function Admin({ catalog, onRefresh }) {
             <button className="admin-primary">Сохранить жанр</button>
           </form>
           {old && (
-            <button
-              className="gen-reset"
-              onClick={() =>
-                run(async () => {
-                  await api('/admin/genres', 'POST', {
-                    oldName: old,
-                    name: '',
-                  })
-                  setOld('')
-                  setName('')
-                })
-              }
-            >
-              Удалить неиспользуемый жанр
-            </button>
+            <div className="admin-form">
+              <label className="lib-field">
+                <span>Жанр на замену, если выбранный используется</span>
+                <select value={replacement} onChange={(e) => setReplacement(e.target.value)}>
+                  <option value="">Без замены</option>
+                  {catalog.genres.filter((genre) => genre !== old).map((genre) => (
+                    <option key={genre}>{genre}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="gen-reset" onClick={deleteGenre}>
+                Удалить жанр
+              </button>
+            </div>
           )}
         </section>
 

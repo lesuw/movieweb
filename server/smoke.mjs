@@ -10,6 +10,7 @@ import { pool } from './data.mjs'
 
 const schema = 'cm_test_' + randomUUID().replaceAll('-', '')
 const mailbox = await mkdtemp(path.join(os.tmpdir(), 'cm-mail-'))
+const settingsFile = path.join(mailbox, 'database-settings.json')
 const socket = net.createServer()
 socket.listen(0, '127.0.0.1')
 await once(socket, 'listening')
@@ -20,7 +21,7 @@ await pool.query('CREATE SCHEMA ' + schema)
 const db = new URL(process.env.DATABASE_URL)
 db.searchParams.set('options', '-c search_path=' + schema)
 const proc = spawn(process.execPath, ['main.mjs'], {
-  stdio: ['ignore', 'ignore', 'inherit'],
+  stdio: ['ignore', 'pipe', 'inherit'],
   windowsHide: true,
   env: {
     ...process.env,
@@ -31,12 +32,16 @@ const proc = spawn(process.execPath, ['main.mjs'], {
     SMTP_URL: '',
     TMDB_TOKEN: '',
     MAIL_PREVIEW_DIR: mailbox,
+    CINEMOOD_DATABASE_SETTINGS_FILE: settingsFile,
     TLS_CERT: '',
     TLS_KEY: '',
     NODE_ENV: 'test',
   },
 })
 const stopped = once(proc, 'exit')
+proc.stdout.setEncoding('utf8')
+let logs = ''
+proc.stdout.on('data', (chunk) => { logs += chunk })
 async function request(route, method = 'GET', body, token, expected = 200) {
   const headers = token ? { Authorization: 'Bearer ' + token } : {}
   if (body !== undefined)
@@ -147,6 +152,28 @@ try {
   )
   const admin = other.token
   await request('/admin/status', 'GET', undefined, admin)
+  await request('/admin/users', 'GET', undefined, admin)
+  await request('/admin/database-settings', 'GET', undefined, token, 403)
+  const database = await request('/admin/database-settings', 'GET', undefined, admin)
+  assert.ok(database.hasPassword)
+  assert.ok(!Object.hasOwn(database, 'password') && !Object.hasOwn(database, 'connectionString'))
+  const databaseSettings = { ...database, password: '' }
+  const databaseProbe = await request('/admin/database-settings/test', 'POST', databaseSettings, admin)
+  assert.equal(databaseProbe.database, database.database)
+  await request('/admin/database-settings/test', 'POST', { ...databaseSettings, port: 0 }, admin, 400)
+  await request('/admin/database-settings', 'PUT', {
+    ...databaseSettings, password: 'invalid-test-password',
+  }, admin, 422)
+  await assert.rejects(readFile(settingsFile), { code: 'ENOENT' })
+  const saved = await request('/admin/database-settings', 'PUT', {
+    ...databaseSettings, ssl: 'disable',
+  }, admin)
+  assert.equal(saved.pendingRestart, true)
+  const afterSave = await request('/admin/database-settings', 'GET', undefined, admin)
+  assert.equal(afterSave.ssl, 'disable')
+  assert.equal(afterSave.pendingRestart, true)
+  assert.equal((await request('/catalog')).films.length, 100)
+  await unlink(settingsFile)
   await request('/admin/genres', 'POST', { name: 'проверка' }, admin)
   await request(
     '/admin/genres',
@@ -156,8 +183,8 @@ try {
   )
   await request(
     '/admin/genres',
-    'POST',
-    { oldName: 'проверка2', name: '' },
+    'DELETE',
+    { name: 'проверка2' },
     admin,
   )
   await request(
@@ -171,6 +198,17 @@ try {
       .find((f) => f.id === kol.id)
       .genres.includes('комическое'),
   )
+  await request('/admin/genres', 'DELETE', { name: 'комическое' }, token, 403)
+  await request('/admin/genres', 'DELETE', { name: 'комическое' }, admin, 409)
+  const moved = await request('/admin/genres', 'DELETE', {
+    name: 'комическое', replacement: 'приключения',
+  }, admin)
+  assert.ok(moved.updatedFilms > 0)
+  const updatedCatalog = await request('/catalog')
+  assert.ok(!updatedCatalog.genres.includes('комическое'))
+  const updatedKol = updatedCatalog.films.find((film) => film.id === kol.id)
+  assert.equal(updatedKol.genres.filter((genre) => genre === 'приключения').length, 1)
+  assert.ok(!updatedKol.genres.includes('комическое'))
   await request(
     '/admin/catalog',
     'PUT',
@@ -225,6 +263,44 @@ try {
   await request('/me', 'GET', undefined, token)
   await request('/admin/users/1', 'DELETE', undefined, admin)
   await request('/me', 'GET', undefined, token, 401)
+  const entries = logs.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line))
+  const event = (name) => entries.find((entry) => entry.event === name)
+  const prediction = event('ml.classified')
+  assert.ok(entries.some((entry) =>
+    entry.event === 'ml.classification_requested' && entry.requestId === prediction.requestId,
+  ))
+  assert.equal(prediction.mood, 'ужас')
+  assert.equal(Object.keys(prediction.scores).length, 8)
+  const selection = entries.find((entry) =>
+    entry.event === 'recommendation.completed' && entry.requestId === prediction.requestId,
+  )
+  assert.equal(selection.films.length, 5)
+  assert.equal(selection.genreProfile[0].genre, 'ужасы')
+  assert.ok(selection.genreProfile[0].weight > 0)
+  for (const [index, film] of selection.films.entries()) {
+    assert.equal(film.rank, index + 1)
+    assert.equal(film.selection, 'exact_mood')
+    const { total, ...parts } = film.score
+    assert.equal(total, Object.values(parts).reduce((sum, part) => sum + part, 0))
+  }
+  assert.equal(selection.firstOutside.rank, 6)
+  assert.ok(selection.films[4].score.total >= selection.firstOutside.score.total)
+  assert.equal(event('recommendation.completed').source, 'manual')
+  const health = event('admin.health_checked')
+  assert.ok(health.apiReady && health.databaseReady && health.mlReady)
+  assert.equal(event('admin.users_listed').count, 2)
+  const blocked = event('admin.user_updated')
+  assert.ok(blocked.blocked)
+  assert.ok(event('admin.user_deleted'))
+  assert.ok(event('admin.database_connection_checked'))
+  assert.ok(event('admin.database_connection_failed'))
+  assert.ok(event('admin.database_settings_saved'))
+  const genreDeleted = entries.find((entry) => entry.event === 'admin.genre_deleted' && entry.replacement)
+  assert.equal(genreDeleted.updatedFilms, moved.updatedFilms)
+  if (process.env.CINEMOOD_TEST_ADMIN_LOGS === '1') {
+    for (const entry of [health, blocked, genreDeleted]) console.log(JSON.stringify(entry))
+  }
+  console.log('PASS: correlated ML and recommendation logs, admin health and actions.')
   console.log(
     'PASS: catalog, posters, guest quiz, 15 simultaneous recommendations (' +
       elapsed +

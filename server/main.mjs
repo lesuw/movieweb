@@ -18,9 +18,35 @@ import {
 } from './data.mjs'
 import { identify, signed, admin, authRoutes } from './auth.mjs'
 import { recommend } from './ml/recommend.mjs'
+import { log } from './log.mjs'
+import {
+  activeDatabaseUrl,
+  buildDatabaseUrl,
+  probeDatabase,
+  saveDatabaseUrl,
+  savedDatabaseUrl,
+  visibleDatabaseSettings,
+} from './database-settings.mjs'
 
 const app = express()
 app.disable('x-powered-by')
+app.use('/api', (req, res, next) => {
+  const scope = req.path === '/recommend'
+    ? 'recommendation'
+    : req.path.startsWith('/admin/') ? 'admin' : null
+  if (scope) {
+    res.locals.requestId = randomUUID()
+    res.on('finish', () => {
+      if (res.statusCode >= 400) log(scope + '.failed', {
+        requestId: res.locals.requestId,
+        method: req.method,
+        stage: res.locals.stage ?? 'request',
+        status: res.statusCode,
+      }, res.statusCode >= 500 ? 'error' : 'warn')
+    })
+  }
+  next()
+})
 app.use('/api', express.json({ limit: '1mb' }), identify)
 authRoutes(app)
 const classifier = process.env.ML_URL || (await startClassifier())
@@ -94,6 +120,9 @@ app.put('/api/ratings/:id', signed, async (req, res) => {
 })
 app.post('/api/recommend', async (req, res) => {
   const { answers, manualMood } = req.body
+  const { requestId } = res.locals
+  const started = performance.now()
+  res.locals.stage = 'catalog'
   const model = await activeModel()
   if (manualMood)
     check(Object.hasOwn(model, manualMood), 'Неизвестное настроение')
@@ -129,9 +158,14 @@ app.post('/api/recommend', async (req, res) => {
   }
   let selectedMood = manualMood
   if (!selectedMood) {
+    res.locals.stage = 'classification'
+    log('ml.classification_requested', { requestId, answerCount: Object.keys(options).length })
     const response = await fetch(classifier + '/classify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CineMood-Request-Id': requestId,
+      },
       body: JSON.stringify({ model, answers }),
       signal: AbortSignal.timeout(2500),
     })
@@ -143,11 +177,15 @@ app.post('/api/recommend', async (req, res) => {
       503,
     )
   }
+  res.locals.stage = 'selection'
+  const genreModel = learnGenres(films)
+  let ranking
   const prefs = {
     manualMood: selectedMood,
     watched,
     affinities,
-    genreFit: learnGenres(films),
+    genreFit: genreModel.score,
+    onRanking: (details) => { ranking = details },
   }
   const result = recommend(
     answers ?? {},
@@ -156,6 +194,7 @@ app.post('/api/recommend', async (req, res) => {
     new Date().getFullYear(),
     prefs,
   )
+  res.locals.stage = 'session'
   const sid = randomUUID()
   await pool.query('DELETE FROM cm_sessions WHERE expires<now()')
   await pool.query(
@@ -167,6 +206,18 @@ app.post('/api/recommend', async (req, res) => {
     sameSite: 'lax',
     secure: process.env.APP_URL?.startsWith('https:'),
     maxAge: 43200000,
+  })
+  const matching = films.filter((film) => film.mood === result.mood)
+  log('recommendation.completed', {
+    requestId,
+    source: manualMood ? 'manual' : 'quiz',
+    mood: result.mood,
+    catalogSize: films.length,
+    genreProfile: genreModel.profile(result.mood),
+    matchingFilms: matching.length,
+    usedAdjacentGenres: result.films.some((film) => film.mood !== result.mood),
+    ...ranking,
+    durationMs: Math.round(performance.now() - started),
   })
   res.json(result)
 })
@@ -182,32 +233,91 @@ app.get('/api/quiz-session', async (req, res) => {
   res.json({ mood: rows[0]?.mood ?? null })
 })
 app.use('/api/admin', admin)
+app.get('/api/admin/database-settings', async (req, res) => {
+  const saved = await savedDatabaseUrl()
+  res.json({
+    ...visibleDatabaseSettings(saved ?? activeDatabaseUrl),
+    pendingRestart: Boolean(saved && saved.href !== activeDatabaseUrl.href),
+  })
+})
+
+async function checkDatabaseSettings(req, res, save) {
+  res.locals.stage = 'database_settings'
+  const current = await savedDatabaseUrl() ?? activeDatabaseUrl
+  const candidate = buildDatabaseUrl(req.body, current, check)
+  let result
+  try {
+    result = await probeDatabase(candidate)
+  } catch {
+    log('admin.database_connection_failed', {
+      requestId: res.locals.requestId,
+      adminId: req.user.id,
+    }, 'warn')
+    check(false, 'Соединение с PostgreSQL не установлено. Проверьте адрес, порт, имя базы, пароль и TLS.', 422)
+  }
+  if (save) await saveDatabaseUrl(candidate)
+  log(save ? 'admin.database_settings_saved' : 'admin.database_connection_checked', {
+    requestId: res.locals.requestId,
+    adminId: req.user.id,
+    durationMs: result.durationMs,
+  })
+  res.json({
+    ok: true,
+    ...result,
+    ...(save && {
+      pendingRestart: candidate.href !== activeDatabaseUrl.href,
+    }),
+  })
+}
+app.post('/api/admin/database-settings/test', (req, res) => checkDatabaseSettings(req, res, false))
+app.put('/api/admin/database-settings', (req, res) => checkDatabaseSettings(req, res, true))
+
 app.get('/api/admin/status', async (req, res) => {
+  const started = performance.now()
+  res.locals.stage = 'database'
   const { rows } = await pool.query(
     'SELECT (SELECT count(*) FROM cm_users) users,(SELECT count(*) FROM cm_films WHERE active) films,current_database() database',
   )
+  const modelClasses = Object.keys(await activeModel())
+  const databaseMs = Math.round(performance.now() - started)
+  res.locals.stage = 'ml_health'
+  const mlStarted = performance.now()
   const mlReady = await fetch(classifier + '/health', {
     signal: AbortSignal.timeout(1200),
   })
     .then((r) => r.ok)
     .catch(() => false)
+  const health = {
+    apiReady: true,
+    databaseReady: true,
+    databaseMs,
+    mlReady,
+    mlMs: Math.round(performance.now() - mlStarted),
+    checkedAt: new Date().toISOString(),
+  }
+  log('admin.health_checked', {
+    requestId: res.locals.requestId,
+    ...health,
+    probes: { api: 'GET /api/admin/status', database: 'catalog, users and active model queries', ml: 'GET /health' },
+    modelClasses: modelClasses.length,
+    users: Number(rows[0].users),
+    films: Number(rows[0].films),
+  }, mlReady ? 'info' : 'warn')
   res.json({
     ...rows[0],
-    mlReady,
-    modelClasses: Object.keys(await activeModel()),
+    ...health,
+    modelClasses,
     tmdb: !!process.env.TMDB_TOKEN,
     mail: !!process.env.SMTP_URL,
   })
 })
-app.get('/api/admin/users', async (req, res) =>
-  res.json(
-    (
-      await pool.query(
-        'SELECT id,name,email,role,blocked FROM cm_users ORDER BY id',
-      )
-    ).rows,
-  ),
-)
+app.get('/api/admin/users', async (req, res) => {
+  const { rows } = await pool.query(
+    'SELECT id,name,email,role,blocked FROM cm_users ORDER BY id',
+  )
+  log('admin.users_listed', { requestId: res.locals.requestId, count: rows.length })
+  res.json(rows)
+})
 app.patch('/api/admin/users/:id', async (req, res) => {
   const { role, blocked } = req.body
   check(
@@ -221,6 +331,13 @@ app.patch('/api/admin/users/:id', async (req, res) => {
     [req.params.id, role, blocked],
   )
   check(result.rowCount, 'Пользователь не найден', 404)
+  log('admin.user_updated', {
+    requestId: res.locals.requestId,
+    adminId: req.user.id,
+    userId: Number(req.params.id),
+    role,
+    blocked,
+  })
   res.json({ ok: true })
 })
 app.delete('/api/admin/users/:id', async (req, res) => {
@@ -240,6 +357,11 @@ app.delete('/api/admin/users/:id', async (req, res) => {
     await db.query('DELETE FROM cm_ratings WHERE uid=$1', [id])
     await db.query('DELETE FROM cm_users WHERE id=$1', [id])
   })
+  log('admin.user_deleted', {
+    requestId: res.locals.requestId,
+    adminId: req.user.id,
+    userId: id,
+  })
   res.json({ ok: true })
 })
 app.post('/api/admin/genres', async (req, res) => {
@@ -251,6 +373,7 @@ app.post('/api/admin/genres', async (req, res) => {
     'Введите жанр',
   )
   await transaction(async (db) => {
+    await db.query('SELECT id FROM cm_config WHERE id=1 FOR UPDATE')
     if (oldName)
       check(
         (
@@ -283,6 +406,50 @@ app.post('/api/admin/genres', async (req, res) => {
     }
   })
   res.json({ ok: true })
+})
+app.delete('/api/admin/genres', async (req, res) => {
+  const { name, replacement } = req.body ?? {}
+  check(typeof name === 'string' && name.trim(), 'Выберите жанр')
+  check(
+    replacement === undefined ||
+      (typeof replacement === 'string' && replacement.trim() && replacement !== name),
+    'Выберите другой жанр для замены',
+  )
+  const updatedFilms = await transaction(async (db) => {
+    await db.query('SELECT id FROM cm_config WHERE id=1 FOR UPDATE')
+    const { rows } = await db.query(
+      'SELECT name FROM cm_genres WHERE name = ANY($1::text[])',
+      [[name, ...(replacement ? [replacement] : [])]],
+    )
+    check(rows.some((row) => row.name === name), 'Жанр не найден', 404)
+    let moved = 0
+    if (replacement) {
+      check(rows.some((row) => row.name === replacement), 'Жанр для замены не найден', 404)
+      const result = await db.query(
+        `UPDATE cm_films SET film = jsonb_set(film, '{genres}', CASE
+          WHEN (film->'genres') ? $2 THEN (film->'genres') - $1::text
+          ELSE (SELECT jsonb_agg(CASE WHEN genre = to_jsonb($1::text)
+            THEN to_jsonb($2::text) ELSE genre END ORDER BY position)
+            FROM jsonb_array_elements(film->'genres') WITH ORDINALITY AS g(genre, position))
+          END) WHERE (film->'genres') ? $1`,
+        [name, replacement],
+      )
+      moved = result.rowCount
+    } else {
+      const used = await db.query("SELECT 1 FROM cm_films WHERE (film->'genres') ? $1 LIMIT 1", [name])
+      check(!used.rowCount, 'Жанр используется в карточках. Выберите жанр для замены.', 409)
+    }
+    await db.query('DELETE FROM cm_genres WHERE name=$1', [name])
+    return moved
+  })
+  log('admin.genre_deleted', {
+    requestId: res.locals.requestId,
+    adminId: req.user.id,
+    genre: name,
+    replacement: replacement ?? null,
+    updatedFilms,
+  })
+  res.json({ ok: true, updatedFilms })
 })
 app.put('/api/admin/model', async (req, res) => {
   validateModel(req.body)
@@ -387,5 +554,11 @@ const server =
         app,
       )
     : null
-if (server) server.listen(port, host)
-else app.listen(port, host)
+const onListening = () => log('server.started', {
+  port,
+  tls: Boolean(server),
+  ml: process.env.ML_URL ? 'external' : 'local',
+  databaseReady: true,
+})
+if (server) server.listen(port, host, onListening)
+else app.listen(port, host, onListening)

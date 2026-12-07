@@ -166,3 +166,15 @@
     margin: 0;
   }
 }
+
+.database-dialog {
+  width: min(620px, calc(100vw - 24px));
+}
+.database-dialog form {
+  align-items: start;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+}
+.database-dialog .tools {
+  grid-column: 1 / -1;
+}

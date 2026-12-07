@@ -1,10 +1,10 @@
 import pg from 'pg'
 import Zip from 'adm-zip'
 import { readFile } from 'node:fs/promises'
-import 'dotenv/config'
+import { activeDatabaseUrl } from './database-settings.mjs'
 
 export const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: activeDatabaseUrl.href,
   connectionTimeoutMillis: 4500,
 })
 export function check(ok, message, status = 400) {

@@ -22,7 +22,7 @@ export function recommend(
     friends: ['комедия', 'боевик', 'ужасы'],
     family: ['семейный'],
   }
-  function score(film) {
+  function scoreParts(film) {
     const age = year - film.year
     const era = age <= 3 ? 'short' : age >= 30 ? 'std' : 'long'
     const company = (companyGenres[answers.company] || []).some((g) =>
@@ -33,14 +33,15 @@ export function recommend(
         (n, g) => n + (preferences.affinities?.get(g) || 0),
         0,
       ) / film.genres.length
-    return (
-      (answers.format === era ? 4 : 0) +
-      (company ? 2 : 0) +
-      Math.tanh(preferred) +
-      (preferences.genreFit?.(mood, film) || 0) +
-      (film.rating_kp || 0) / 10
-    )
+    const yearBonus = answers.format === era ? 4 : 0
+    const companyBonus = company ? 2 : 0
+    const preferenceBonus = Math.tanh(preferred)
+    const genreBonus = preferences.genreFit?.(mood, film) || 0
+    const ratingBonus = (film.rating_kp || 0) / 10
+    const total = yearBonus + companyBonus + preferenceBonus + genreBonus + ratingBonus
+    return { yearBonus, companyBonus, preferenceBonus, genreBonus, ratingBonus, total }
   }
+  const score = (film) => scoreParts(film).total
   const candidates = films.filter((f) => f.mood === mood)
   candidates.sort(
     (a, b) =>
@@ -58,5 +59,22 @@ export function recommend(
     )
     candidates.push(...others.slice(0, 5 - candidates.length))
   }
-  return { mood, films: candidates.slice(0, 5) }
+  const selected = candidates.slice(0, 5)
+  if (preferences.onRanking) {
+    const describe = (film, index) => ({
+      rank: index + 1,
+      id: film.id,
+      title: film.title_ru,
+      year: film.year,
+      genres: film.genres,
+      selection: film.mood === mood ? 'exact_mood' : 'adjacent_genres',
+      watched: Boolean(preferences.watched?.has(film.id)),
+      score: scoreParts(film),
+    })
+    preferences.onRanking({
+      films: selected.map(describe),
+      firstOutside: candidates[5] ? describe(candidates[5], 5) : null,
+    })
+  }
+  return { mood, films: selected }
 }
