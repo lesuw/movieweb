@@ -40,11 +40,22 @@ export async function startClassifier(port = 0, host = '127.0.0.1') {
   })
   service.use((err, req, res, next) => {
     if (res.headersSent) return next(err)
+    const trace = req.get('x-cinemood-request-id')
+    log(
+      'ml.invalid_input',
+      {
+        requestId: /^[a-f0-9-]{36}$/i.test(trace ?? '') ? trace : undefined,
+        message: err.message,
+      },
+      'warn',
+    )
     res.status(400).json({ error: 'Некорректный вход классификатора' })
   })
   const http = service.listen(port, host)
   await once(http, 'listening')
-  return 'http://127.0.0.1:' + http.address().port
+  const url = 'http://127.0.0.1:' + http.address().port
+  log('ml.service_started', { url })
+  return url
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   await startClassifier(

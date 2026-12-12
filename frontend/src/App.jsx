@@ -424,6 +424,10 @@ function App() {
     const current = ++generation.current
     setBusy(true)
     setNotice('')
+    console.info(
+      '[ml] запрос рекомендаций',
+      manualMood ? { source: 'manual', manualMood } : { source: 'quiz', answers },
+    )
     try {
       const data = await api(
         '/recommend',
@@ -431,6 +435,10 @@ function App() {
         manualMood ? { manualMood } : { answers },
       )
       if (current === generation.current) {
+        console.info('[ml] рекомендации получены', {
+          mood: data.mood,
+          films: data.films.length,
+        })
         setResult(data)
         setTimeout(
           () =>
@@ -441,7 +449,10 @@ function App() {
         )
       }
     } catch (e) {
-      if (current === generation.current) setNotice(e.message)
+      if (current === generation.current) {
+        setNotice(e.message)
+        console.error('[ml] не удалось получить рекомендации', e.message)
+      }
     } finally {
       if (current === generation.current) setBusy(false)
     }

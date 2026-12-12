@@ -6,7 +6,7 @@ $db=Join-Path $local 'pgdata'
 if (!(Test-Path '.env')) {
   $password=[Guid]::NewGuid().ToString('N')+[Guid]::NewGuid().ToString('N')
   $secret=[Guid]::NewGuid().ToString('N')+[Guid]::NewGuid().ToString('N')
-  [IO.File]::WriteAllLines("$PSScriptRoot/.env",@("DATABASE_URL=postgres://cinemood:$password@127.0.0.1:55438/postgres","JWT_SECRET=$secret","PORT=5178","APP_URL=http://127.0.0.1:5178"))
+  [IO.File]::WriteAllLines("$PSScriptRoot/.env",@("DATABASE_URL=postgres://cinemood:$password@127.0.0.1:55438/postgres","JWT_SECRET=$secret","PORT=5174","APP_URL=http://127.0.0.1:5173"))
 }
 $line=Get-Content .env | Where-Object {$_ -like 'DATABASE_URL=*'} | Select-Object -First 1
 $configured=if ($env:DATABASE_URL) { $env:DATABASE_URL } elseif ($line) { $line.Substring(13) }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sections } from './sections'
+import { asset } from './api'
 
 export function FilmCards({ films, onOpen }) {
   return (
@@ -15,7 +16,7 @@ export function FilmCards({ films, onOpen }) {
             onClick={() => onOpen(f)}
           >
             <span className="movie-poster">
-              <img src={f.poster} alt="" loading="lazy" />
+              <img src={asset(f.poster)} alt="" loading="lazy" />
               {rating ? <span className="movie-rating">★ {rating}</span> : null}
             </span>
             <strong>{f.title_ru ?? f.title}</strong>
@@ -245,7 +246,7 @@ export function FilmPage({
         <article className="film-hero">
           <div className="film-poster">
             {film.poster ? (
-              <img src={film.poster} alt={'Постер фильма «' + title + '»'} />
+              <img src={asset(film.poster)} alt={'Постер фильма «' + title + '»'} />
             ) : (
               <span className="film-poster-letter">
                 {(title || '?').charAt(0)}

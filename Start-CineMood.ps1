@@ -6,6 +6,8 @@ if(!(Test-Path server/node_modules)){npm.cmd --prefix server ci;if($LASTEXITCODE
 Set-Location $PSScriptRoot
 npm.cmd --prefix frontend run build
 if($LASTEXITCODE){throw 'Frontend build failed'}
-Set-Location "$PSScriptRoot/server"
-Write-Host 'CineMood: http://127.0.0.1:5178 (Ctrl+C to stop the web server)'
-node main.mjs
+Set-Location $PSScriptRoot
+$env:PORT='5174'
+$env:APP_URL='http://127.0.0.1:5173'
+Write-Host 'CineMood: site http://127.0.0.1:5173, API http://127.0.0.1:5174 (Ctrl+C to stop)'
+node start.mjs

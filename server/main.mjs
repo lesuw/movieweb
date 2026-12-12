@@ -5,7 +5,6 @@ import { startClassifier } from './classifier.mjs'
 import { learnGenres } from './genre-model.mjs'
 import https from 'node:https'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import {
   activeModel,
   check,
@@ -235,8 +234,16 @@ app.get('/api/quiz-session', async (req, res) => {
 app.use('/api/admin', admin)
 app.get('/api/admin/database-settings', async (req, res) => {
   const saved = await savedDatabaseUrl()
+  const visible = visibleDatabaseSettings(saved ?? activeDatabaseUrl)
+  log('admin.database_settings_loaded', {
+    requestId: res.locals.requestId,
+    adminId: req.user.id,
+    host: visible.host,
+    port: visible.port,
+    database: visible.database,
+  })
   res.json({
-    ...visibleDatabaseSettings(saved ?? activeDatabaseUrl),
+    ...visible,
     pendingRestart: Boolean(saved && saved.href !== activeDatabaseUrl.href),
   })
 })
@@ -405,6 +412,12 @@ app.post('/api/admin/genres', async (req, res) => {
       await db.query('DELETE FROM cm_genres WHERE name=$1', [oldName])
     }
   })
+  log('admin.genre_saved', {
+    requestId: res.locals.requestId,
+    adminId: req.user.id,
+    oldName: oldName || null,
+    name: name.trim(),
+  })
   res.json({ ok: true })
 })
 app.delete('/api/admin/genres', async (req, res) => {
@@ -467,6 +480,11 @@ app.put('/api/admin/model', async (req, res) => {
     )
     await db.query('UPDATE cm_config SET model=$1 WHERE id=1', [req.body])
   })
+  log('admin.model_updated', {
+    requestId: res.locals.requestId,
+    adminId: req.user.id,
+    classes: Object.keys(req.body).length,
+  })
   res.json({ ok: true })
 })
 app.put(
@@ -482,6 +500,11 @@ app.put(
         if (e.code) throw e
         check(false, e.status ? e.message : 'Некорректный архив')
       }
+    })
+    log('admin.catalog_updated', {
+      requestId: res.locals.requestId,
+      adminId: req.user.id,
+      bytes: req.body.length,
     })
     res.json({ ok: true })
   },
@@ -516,17 +539,21 @@ app.post('/api/admin/tmdb/:id', async (req, res) => {
       description_ru: d.overview || film.description_ru,
     }),
   ])
+  log('admin.tmdb_updated', {
+    requestId: res.locals.requestId,
+    adminId: req.user.id,
+    filmId: film.id,
+  })
   res.json({ ok: true })
 })
 app.use('/api', (req, res) =>
   res.status(404).json({ error: 'Маршрут не найден' }),
 )
-const dist = fileURLToPath(new URL('../frontend/dist/', import.meta.url))
-app.use(express.static(dist))
-app.use((req, res, next) => {
-  if (req.method !== 'GET' || req.path.startsWith('/api')) return next()
-  res.sendFile(dist + '/index.html')
-})
+app.get('/', (req, res) =>
+  res
+    .type('text/plain')
+    .send('CineMood API. Site: http://127.0.0.1:5173'),
+)
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err)
   const status =
@@ -542,7 +569,7 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: message })
 })
 await init()
-const port = Number(process.env.PORT || 5178),
+const port = Number(process.env.PORT || 5174),
   host = process.env.HOST || '127.0.0.1'
 const server =
   process.env.TLS_CERT && process.env.TLS_KEY
@@ -556,6 +583,7 @@ const server =
     : null
 const onListening = () => log('server.started', {
   port,
+  site: process.env.APP_URL || 'http://127.0.0.1:5173',
   tls: Boolean(server),
   ml: process.env.ML_URL ? 'external' : 'local',
   databaseReady: true,

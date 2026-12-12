@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sections } from './sections'
+import { asset } from './api'
 
 export function GuestLibrary() {
   return (
@@ -207,7 +208,7 @@ export function Library({ catalog, library }) {
               >
                 <div className="lib-poster">
                   {film.poster ? (
-                    <img src={film.poster} alt="" loading="lazy" />
+                    <img src={asset(film.poster)} alt="" loading="lazy" />
                   ) : (
                     <span className="lib-poster-letter">
                       {filmTitle(film).charAt(0)}

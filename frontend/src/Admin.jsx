@@ -19,35 +19,57 @@ export default function Admin({ catalog, onRefresh }) {
     ])
     setStatus(s)
     setUsers(u)
+    console.info('[admin] данные загружены', {
+      users: u.length,
+      films: s.films,
+      mlReady: s.mlReady,
+    })
   }
 
   useEffect(() => {
     Promise.resolve()
       .then(load)
-      .catch((e) => setMsg(e.message))
+      .catch((e) => {
+        setMsg(e.message)
+        console.error('[admin] не удалось загрузить данные', e.message)
+      })
   }, [])
 
   async function checkStatus() {
     setChecking(true)
     try {
-      setStatus(await api('/admin/status'))
+      const data = await api('/admin/status')
+      setStatus(data)
       setMsg('')
+      console.info('[admin] состояние системы', {
+        apiReady: data.apiReady,
+        databaseReady: data.databaseReady,
+        databaseMs: data.databaseMs,
+        mlReady: data.mlReady,
+        mlMs: data.mlMs,
+        films: data.films,
+        users: data.users,
+        modelClasses: data.modelClasses.length,
+      })
     } catch (e) {
       setStatus(null)
       setMsg(e.message)
+      console.error('[admin] проверка состояния не удалась', e.message)
     } finally {
       setChecking(false)
     }
   }
 
-  async function run(action) {
+  async function run(action, label = 'действие') {
     try {
       await action()
       await load()
       await onRefresh()
       setMsg('Изменения сохранены')
+      console.info('[admin] ' + label + ': изменения сохранены')
     } catch (e) {
       setMsg(e.message)
+      console.error('[admin] ' + label + ': ошибка', e.message)
     }
   }
 
@@ -64,7 +86,7 @@ export default function Admin({ catalog, onRefresh }) {
       setOld('')
       setName('')
       setReplacement('')
-    })
+    }, 'удаление жанра')
   }
 
   return (
@@ -87,25 +109,69 @@ export default function Admin({ catalog, onRefresh }) {
           </p>
         )}
 
-        <button className="admin-primary" type="button" onClick={checkStatus} disabled={checking}>
-          {checking ? 'Проверяем…' : 'Проверить состояние системы'}
-        </button>
-        <button className="admin-primary" type="button" onClick={() => setDatabaseOpen(true)}>
-          Настройка подключения к базе данных
-        </button>
-        {databaseOpen && <DatabaseSettings onClose={() => setDatabaseOpen(false)} />}
-        {status && (
-          <div className="admin-status">
-            <span>API {status.apiReady ? 'доступен' : '—'}</span>
-            <span>PostgreSQL · {status.database}{status.databaseReady ? ` · ${status.databaseMs} мс` : ''}</span>
-            <span>Фильмов {status.films}</span>
-            <span>Пользователей {status.users}</span>
-            <span>ML {status.mlReady ? 'доступна' : 'недоступна'}{status.mlMs != null ? ` · ${status.mlMs} мс` : ''}</span>
-            {status.checkedAt && <span>Проверено в {new Date(status.checkedAt).toLocaleTimeString('ru-RU')}</span>}
-            <span>Классов модели {status.modelClasses.length}</span>
-            <span>TMDB {status.tmdb ? 'настроен' : 'без токена'}</span>
-            <span>Почта {status.mail ? 'SMTP' : 'локальная'}</span>
+        <section className="q-card q-card--min admin-section admin-health">
+          <div className="admin-health-head">
+            <div className="admin-health-copy">
+              <h2 className="q-title q-title--min">Состояние системы</h2>
+              <p className="admin-health-sub">
+                API, PostgreSQL и ML-модель
+              </p>
+            </div>
+            <div className="admin-toolbar">
+              <button
+                className="admin-primary"
+                type="button"
+                onClick={checkStatus}
+                disabled={checking}
+              >
+                {checking ? 'Проверяем…' : 'Проверить состояние системы'}
+              </button>
+              <button
+                className={
+                  'admin-primary admin-primary--ghost' +
+                  (databaseOpen ? ' is-active' : '')
+                }
+                type="button"
+                onClick={() => setDatabaseOpen((open) => !open)}
+                aria-expanded={databaseOpen}
+                aria-controls="database-settings"
+              >
+                Настройка подключения к базе данных
+              </button>
+            </div>
           </div>
+          {status ? (
+            <div className="admin-status">
+              <span>API {status.apiReady ? 'доступен' : '—'}</span>
+              <span>
+                PostgreSQL · {status.database}
+                {status.databaseReady ? ` · ${status.databaseMs} мс` : ''}
+              </span>
+              <span>Фильмов {status.films}</span>
+              <span>Пользователей {status.users}</span>
+              <span>
+                ML {status.mlReady ? 'доступна' : 'недоступна'}
+                {status.mlMs != null ? ` · ${status.mlMs} мс` : ''}
+              </span>
+              {status.checkedAt && (
+                <span>
+                  Проверено в{' '}
+                  {new Date(status.checkedAt).toLocaleTimeString('ru-RU')}
+                </span>
+              )}
+              <span>Классов модели {status.modelClasses.length}</span>
+              <span>TMDB {status.tmdb ? 'настроен' : 'без токена'}</span>
+              <span>Почта {status.mail ? 'SMTP' : 'локальная'}</span>
+            </div>
+          ) : (
+            <p className="admin-health-empty">
+              Проверьте состояние, чтобы увидеть показатели API, базы данных и
+              ML.
+            </p>
+          )}
+        </section>
+        {databaseOpen && (
+          <DatabaseSettings onClose={() => setDatabaseOpen(false)} />
         )}
 
         <section className="q-card q-card--min admin-section">
@@ -119,7 +185,7 @@ export default function Admin({ catalog, onRefresh }) {
                 setOld('')
                 setName('')
                 setReplacement('')
-              })
+              }, 'сохранение жанра')
             }}
           >
             <label className="lib-field">
@@ -182,6 +248,7 @@ export default function Admin({ catalog, onRefresh }) {
                       'PUT',
                       kind === 'catalog' ? file : JSON.parse(await file.text()),
                     ),
+                    kind === 'catalog' ? 'загрузка каталога' : 'загрузка модели',
                   )
                 }}
               >
@@ -206,8 +273,10 @@ export default function Admin({ catalog, onRefresh }) {
             className="admin-form"
             onSubmit={(e) => {
               e.preventDefault()
-              run(() =>
-                api('/admin/tmdb/' + e.target.elements.film.value, 'POST'),
+              run(
+                () =>
+                  api('/admin/tmdb/' + e.target.elements.film.value, 'POST'),
+                'обновление TMDB',
               )
             }}
           >
@@ -253,11 +322,13 @@ export default function Admin({ catalog, onRefresh }) {
                         aria-label="Роль"
                         value={u.role}
                         onChange={(e) =>
-                          run(() =>
-                            api('/admin/users/' + u.id, 'PATCH', {
-                              role: e.target.value,
-                              blocked: u.blocked,
-                            }),
+                          run(
+                            () =>
+                              api('/admin/users/' + u.id, 'PATCH', {
+                                role: e.target.value,
+                                blocked: u.blocked,
+                              }),
+                            'изменение роли пользователя',
                           )
                         }
                       >
@@ -279,11 +350,13 @@ export default function Admin({ catalog, onRefresh }) {
                         <button
                           className="admin-small"
                           onClick={() =>
-                            run(() =>
-                              api('/admin/users/' + u.id, 'PATCH', {
-                                role: u.role,
-                                blocked: !u.blocked,
-                              }),
+                            run(
+                              () =>
+                                api('/admin/users/' + u.id, 'PATCH', {
+                                  role: u.role,
+                                  blocked: !u.blocked,
+                                }),
+                              'блокировка пользователя',
                             )
                           }
                         >
@@ -297,8 +370,9 @@ export default function Admin({ catalog, onRefresh }) {
                                 'Удалить аккаунт ' + u.email + ' и его библиотеку?',
                               )
                             )
-                              run(() =>
-                                api('/admin/users/' + u.id, 'DELETE'),
+                              run(
+                                () => api('/admin/users/' + u.id, 'DELETE'),
+                                'удаление пользователя',
                               )
                           }}
                         >

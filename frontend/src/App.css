@@ -2089,6 +2089,166 @@ body {
   cursor: not-allowed;
 }
 
+.admin-primary--ghost {
+  background: transparent;
+  border: none;
+  color: #d9d7ff;
+  box-shadow: inset 0 0 0 1px rgba(93, 91, 255, 0.55);
+}
+
+.admin-primary--ghost:hover:not(:disabled) {
+  background: rgba(93, 91, 255, 0.16);
+}
+
+.admin-primary--ghost.is-active {
+  background: rgba(93, 91, 255, 0.22);
+  color: #fff;
+}
+
+.admin-health-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.admin-health-copy {
+  flex: 1 1 300px;
+}
+
+.admin-health-sub {
+  margin-top: 4px;
+  color: var(--grey);
+  font-size: 12.5px;
+}
+
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-health .admin-status {
+  justify-content: flex-start;
+  margin: 16px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.admin-health-empty {
+  margin-top: 14px;
+  color: var(--grey);
+  font-size: 12.5px;
+}
+
+.database-settings {
+  scroll-margin-top: 140px;
+}
+
+.database-settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.database-settings-copy {
+  flex: 1 1 320px;
+}
+
+.database-sub {
+  max-width: 680px;
+  margin-top: 5px;
+  color: var(--grey);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.database-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.database-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.database-hint {
+  color: var(--grey-dim);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.database-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.database-note {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 190, 90, 0.25);
+  border-radius: 10px;
+  background: rgba(255, 190, 90, 0.08);
+  color: #ffdca0;
+  font-size: 12.5px;
+}
+
+.database-status {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--grey);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.database-status.ok {
+  border-color: rgba(80, 200, 120, 0.28);
+  background: rgba(80, 200, 120, 0.08);
+  color: #9fe3b5;
+}
+
+.database-status.error {
+  border-color: rgba(255, 80, 110, 0.28);
+  background: rgba(255, 80, 110, 0.08);
+  color: #ffb3c0;
+}
+
+@media (max-width: 760px) {
+  .admin-toolbar {
+    width: 100%;
+  }
+
+  .admin-toolbar .admin-primary {
+    flex: 1 1 220px;
+  }
+
+  .database-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .database-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .database-actions .admin-primary {
+    flex: 1 1 100%;
+  }
+}
+
 .admin-uploads {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

@@ -19,7 +19,7 @@ npm.cmd --prefix server test
 
 ## Проверка в браузере
 
-Запустите `powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-CineMood.ps1` и откройте http://127.0.0.1:5178.
+Запустите `powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-CineMood.ps1` и откройте http://127.0.0.1:5173. Интерфейс работает на порту 5173, API — на порту 5174.
 
 | Сценарий | Шаги | Ожидаемый результат |
 |---|---|---|
