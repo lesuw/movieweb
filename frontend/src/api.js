@@ -2,13 +2,9 @@ const key = 'cinemood.jwt'
 
 // Интерфейс и API работают на разных портах. По умолчанию API — 5174.
 // Для нестандартного адреса задайте VITE_API_ORIGIN при сборке.
-const localHosts = ['localhost', '::1', '[::1]']
-const apiHost = localHosts.includes(window.location.hostname)
-  ? '127.0.0.1'
-  : window.location.hostname
 const apiOrigin = (
   import.meta.env.VITE_API_ORIGIN ||
-  window.location.protocol + '//' + apiHost + ':5174'
+  window.location.protocol + '//' + window.location.hostname + ':5174'
 ).replace(/\/+$/, '')
 
 export const asset = (path) =>
@@ -26,6 +22,7 @@ export async function api(path, method = 'GET', body) {
   try {
     response = await fetch(apiOrigin + '/api' + path, {
       method,
+      credentials: 'include',
       headers,
       body: body instanceof File ? body : JSON.stringify(body),
     })

@@ -71,6 +71,25 @@ try {
     await new Promise((r) => setTimeout(r, 150))
   }
   assert.ok(ready)
+  const preflightHeaders = {
+    Origin: base,
+    'Access-Control-Request-Method': 'PUT',
+    'Access-Control-Request-Headers': 'authorization,content-type',
+  }
+  const preflight = await fetch(base + '/api/admin/database-settings', {
+    method: 'OPTIONS',
+    headers: preflightHeaders,
+  })
+  assert.equal(preflight.status, 204)
+  assert.equal(preflight.headers.get('access-control-allow-origin'), base)
+  assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true')
+  assert.match(preflight.headers.get('access-control-allow-headers'), /Authorization/i)
+  const denied = await fetch(base + '/api/catalog', {
+    method: 'OPTIONS',
+    headers: { ...preflightHeaders, Origin: 'https://other.example.test' },
+  })
+  assert.equal(denied.status, 403)
+  assert.equal(denied.headers.get('access-control-allow-origin'), null)
   const catalog = await request('/catalog')
   assert.equal(catalog.films.length, 100)
   const kol = catalog.films.find((f) => f.kinopoisk_id === 8484833)

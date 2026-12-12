@@ -29,6 +29,27 @@ import {
 
 const app = express()
 app.disable('x-powered-by')
+const siteUrl = new URL(process.env.APP_URL || 'http://127.0.0.1:5173')
+const allowedOrigins = new Set([siteUrl.origin])
+if (['127.0.0.1', 'localhost'].includes(siteUrl.hostname)) {
+  const localAlias = new URL(siteUrl.href)
+  localAlias.hostname = siteUrl.hostname === 'localhost' ? '127.0.0.1' : 'localhost'
+  allowedOrigins.add(localAlias.origin)
+}
+app.use('/api', (req, res, next) => {
+  res.vary('Origin')
+  const origin = req.get('Origin')
+  if (allowedOrigins.has(origin)) {
+    res.set({
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    })
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(allowedOrigins.has(origin) ? 204 : 403)
+  next()
+})
 app.use('/api', (req, res, next) => {
   const scope = req.path === '/recommend'
     ? 'recommendation'
